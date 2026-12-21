@@ -66,6 +66,16 @@ let
           example = "10.0.0.0/8";
           description = "Restrict peering to a CIDR (--netrestrict).";
         };
+        staticPeers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "enode://<id>@203.0.113.10:30303" ];
+          description = ''
+            enode URLs to keep connected and redial when the connection drops (--trusted-peers),
+            as the Nethermind module's staticPeers; bootnodes only seed discovery. Empty → the
+            command as before.
+          '';
+        };
         externalIp = lib.mkOption {
           type = lib.types.nullOr (lib.types.strMatching "[0-9a-fA-F.:]+");
           default = null;
@@ -293,6 +303,10 @@ let
     ++ lib.optionals (icfg.netrestrict != null) [
       "--netrestrict"
       icfg.netrestrict
+    ]
+    ++ lib.optionals (icfg.staticPeers != [ ]) [
+      "--trusted-peers"
+      (lib.concatStringsSep "," icfg.staticPeers)
     ]
     ++ lib.optionals (icfg.externalIp != null) [
       "--nat"

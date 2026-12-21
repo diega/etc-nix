@@ -97,6 +97,19 @@ let
           example = "127.0.0.0/8";
           description = "Restrict peering to a CIDR (--netrestrict). Pins a devnet to loopback.";
         };
+        staticPeers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "enode://<id>@203.0.113.10:30303" ];
+          description = ''
+            enode URLs to keep connected and redial when the connection drops, as the Nethermind
+            module's staticPeers; bootnodes only seed discovery. geth takes them in a config file
+            (`[Node.P2P] StaticNodes`, passed with --config), not on the command line, so it
+            cannot be combined with a --config of your own in extraArgs (geth keeps only the last
+            one); put StaticNodes in that file instead. Static peers still count against
+            maxpeers. Empty → no --config, the command as before.
+          '';
+        };
         externalIp = lib.mkOption {
           type = lib.types.nullOr (lib.types.strMatching "[0-9a-fA-F.:]+");
           default = null;
@@ -468,6 +481,13 @@ let
       "--netrestrict"
       icfg.netrestrict
     ]
+    ++ lib.optionals (icfg.staticPeers != [ ]) [
+      "--config"
+      "${pkgs.writeText "core-geth-static-peers.toml" ''
+        [Node.P2P]
+        StaticNodes = [${lib.concatMapStringsSep ", " builtins.toJSON icfg.staticPeers}]
+      ''}"
+    ]
     ++ lib.optionals (icfg.externalIp != null) [
       "--nat"
       "extip:${icfg.externalIp}"
@@ -661,6 +681,15 @@ in
         {
           assertion = (icfg.customGenesis != null) -> (icfg.networkId != null);
           message = "etc.coreGeth.instances.${name}: customGenesis requires networkId.";
+        }
+        {
+          # geth keeps only the last --config, so one in extraArgs would silently drop staticPeers.
+          assertion =
+            icfg.staticPeers == [ ]
+            || !(lib.any (
+              a: a == "--config" || a == "-config" || lib.hasPrefix "--config=" a || lib.hasPrefix "-config=" a
+            ) icfg.extraArgs);
+          message = "etc.coreGeth.instances.${name}: staticPeers passes its own --config; put [Node.P2P] StaticNodes in the config file of extraArgs instead.";
         }
       ]) instances
     );

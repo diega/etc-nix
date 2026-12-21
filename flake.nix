@@ -218,6 +218,8 @@
         nodekey-file = import ./tests/nodekey-file.nix { inherit pkgs nixpkgs self; };
         # A private chain's genesis reaches the box, and a failed init stops core-geth.
         private-chain = import ./tests/private-chain.nix { inherit pkgs nixpkgs self; };
+        # staticPeers: core-geth's config file and Retc's --trusted-peers, and nothing when unset.
+        static-peers = import ./tests/static-peers.nix { inherit pkgs nixpkgs self; };
       });
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
