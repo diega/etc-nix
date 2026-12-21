@@ -1,8 +1,12 @@
 # retc = Ethereum Classic proof-of-work node on unmodified Reth, built FROM SOURCE
 # (github.com/reth-etc/retc). There is no default rev: Retc has no release tags yet.
 #
-# Toolchain: Retc needs rustc >= 1.96, newer than nixos-25.11 ships, so the caller passes a
-# `rustPlatform` made from a pinned toolchain (see `mkRustPlatform` in flake.nix, rust-overlay).
+# Toolchain: Retc needs a newer rustc than nixos-25.11 ships, and the version moves with its
+# Reth (its Cargo.toml's rust-version), so the caller passes a `rustPlatform` made from the pinned
+# rust-overlay: `lib.mkRustPlatformFor { inherit pkgs; src = <the Retc tree>; }` picks the
+# toolchain the tree declares when the tree is already in the store (the srcOverride input);
+# for a fetched rev, pass `version = "<its rust-version>"` instead. `lib.mkRustPlatform pkgs`
+# is fixed at 1.96.0.
 #
 # Cargo deps: `cargoLock.lockFile` + `allowBuiltinFetchGit`, so the git deps (reth, reth-core, evm2,
 # all pinned by rev in Cargo.lock) need no per-crate hashes.

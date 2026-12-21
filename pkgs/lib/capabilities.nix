@@ -53,6 +53,20 @@ rec {
     in
     goMod != null && lib.hasInfix "pk910/hashtree-bindings" goMod;
 
+  # The minimum Rust a Cargo tree declares (`rust-version` in Cargo.toml, under [package] or
+  # [workspace.package]), such as "1.100", or null; also null for a member crate that inherits it
+  # (`rust-version.workspace = true`): point at the workspace root instead. builtins.fromTOML
+  # rejects TOML dates and times, which a manifest may carry under [package.metadata]; pass the
+  # version explicitly for such a tree.
+  rustVersion =
+    src:
+    let
+      toml = readSourceFile src "Cargo.toml";
+      parsed = if toml == null then { } else builtins.fromTOML toml;
+      declared = parsed.workspace.package.rust-version or parsed.package.rust-version or null;
+    in
+    if builtins.isString declared then declared else null;
+
   # Nethermind with the ETC plugin, by the Nethermind release it runs on. Unknown → { }.
   #   coinbaseFlag    plugin 2.2.0.0 and later (on Nethermind 2.2.0 and later) take the mining
   #                   coinbase in EtcMining.Coinbase and refuse KeyStore.BlockAuthorAccount.

@@ -32,16 +32,56 @@
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs devSystems (s: f nixpkgs.legacyPackages.${s});
 
-      # rustPlatform on the pinned toolchain Retc requires; pass it to pkgs/retc.nix.
-      mkRustPlatform =
-        pkgs:
+      # rustPlatform on a stable toolchain from the pinned rust-overlay; pass it to pkgs/retc.nix.
+      # The version is `version` when given ("1.100" or "1.100.1"), else the `rust-version` that
+      # `src`'s Cargo.toml declares, else 1.96.0. A major.minor takes its newest patch in the
+      # overlay; a version the overlay lacks fails here, naming it, rather than in the build.
+      # Only a tree already in the store is read (a flake input, a path; see
+      # pkgs/lib/capabilities.nix): for a fetched one, pass `version`. The result also carries
+      # the chosen `toolchain`.
+      mkRustPlatformFor =
+        {
+          pkgs,
+          src ? null,
+          version ? null,
+        }:
         let
-          toolchain = (pkgs.extend inputs.rust-overlay.overlays.default).rust-bin.stable."1.96.0".minimal;
+          inherit (nixpkgs) lib;
+          capabilities = import ./pkgs/lib/capabilities.nix { inherit lib; };
+          inherit ((pkgs.extend inputs.rust-overlay.overlays.default).rust-bin) stable;
+          wanted =
+            if version != null then
+              version
+            else
+              let
+                declared = capabilities.rustVersion src;
+              in
+              if declared != null then declared else "1.96.0";
+          exact = builtins.length (lib.splitVersion wanted) >= 3;
+          patches = lib.filter (v: lib.hasPrefix "${wanted}." v) (lib.attrNames stable);
+          picked =
+            if exact then
+              wanted
+            else if patches == [ ] then
+              null
+            else
+              lib.last (lib.sort lib.versionOlder patches);
+          toolchain =
+            if picked != null && stable ? ${picked} then
+              stable.${picked}.minimal
+            else
+              throw "etc-nix: Rust ${wanted} is not in the pinned rust-overlay; update its lock.";
         in
         pkgs.makeRustPlatform {
           cargo = toolchain;
           rustc = toolchain;
+        }
+        // {
+          inherit toolchain;
         };
+
+      # The toolchain Retc required when it was packaged here, kept for callers that pass no tree.
+      mkRustPlatform = pkgs: mkRustPlatformFor { inherit pkgs; };
 
       # Client REFERENCE builds the tool ships (explicit versions; the builders have no default).
       # A consumer that wants a different ref calls pkgs/<client>.nix with it (via lib.mkReplay /
@@ -152,7 +192,14 @@
     in
     {
       # ── the tool's public API ──────────────────────────────────────────────────────────
-      lib = { inherit mkReplay mkDevnet mkRustPlatform; };
+      lib = {
+        inherit
+          mkReplay
+          mkDevnet
+          mkRustPlatform
+          mkRustPlatformFor
+          ;
+      };
 
       nixosModules = {
         coreGeth = ./modules/clients/core-geth.nix;
@@ -210,6 +257,8 @@
         # externalIp renders each client's announce-address flag, and nothing when unset.
         external-ip = import ./tests/external-ip.nix { inherit pkgs nixpkgs self; };
         formatting = (treefmtFor pkgs).config.build.check self;
+        # The Rust toolchain mkRustPlatformFor picks for a tree.
+        rust-toolchain = import ./tests/rust-toolchain.nix { inherit pkgs nixpkgs self; };
         # A mining core-geth keeps its Etchash datasets where the service may write them.
         ethash-dagdir = import ./tests/ethash-dagdir.nix { inherit pkgs nixpkgs self; };
         # The flags each module renders per client version, at evaluation time.
